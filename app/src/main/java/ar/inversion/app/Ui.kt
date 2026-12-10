@@ -413,7 +413,7 @@ private fun SettingsTab(vm: TowerViewModel) {
     Panel("Modo demo") {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Apagado" to null, "Favorable" to 0, "Precaución" to 1, "Alerta" to 2).forEach { (l, d) ->
-                FilterChip(selected = vm.demo == d, onClick = { vm.setDemo(d) }, label = { Text(l, fontSize = 15.sp) })
+                FilterChip(selected = vm.demo == d, onClick = { vm.selectDemo(d) }, label = { Text(l, fontSize = 15.sp) })
             }
         }
         Text("Muestra datos simulados para practicar o enseñar la app. Con el modo demo prendido no se usan los sensores reales.", color = pal.mute, fontSize = 13.sp)
@@ -422,7 +422,7 @@ private fun SettingsTab(vm: TowerViewModel) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Abajo", "Medio", "Arriba").forEachIndexed { i, l ->
                 Box(Modifier.weight(1f)) {
-                    Num(l, vm.heights[i]) { v -> vm.setHeights(vm.heights.toMutableList().also { it[i] = v }) }
+                    Num(l, vm.heights[i]) { v -> vm.saveHeights(vm.heights.toMutableList().also { it[i] = v }) }
                 }
             }
         }

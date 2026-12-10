@@ -59,9 +59,9 @@ class TowerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Modo demo: 0 favorable, 1 precaución, 2 alerta; null = datos reales. */
     var demo by mutableStateOf<Int?>(null)
-    fun setDemo(d: Int?) { demo = d; evaluator.reset(); history.clear(); if (d == null) kestrel = KestrelData() }
+    fun selectDemo(d: Int?) { demo = d; evaluator.reset(); history.clear(); if (d == null) kestrel = KestrelData() }
 
-    fun setHeights(h: List<Double>) { heights = h; prefs.heights = h }
+    fun saveHeights(h: List<Double>) { heights = h; prefs.heights = h }
     val history = mutableStateListOf<Double?>()      // gradiente cada 2 s, últimos 10 min
     val log = mutableStateListOf<LogEntry>()
 
