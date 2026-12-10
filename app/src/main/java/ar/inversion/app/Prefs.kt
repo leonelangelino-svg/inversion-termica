@@ -35,6 +35,11 @@ class Prefs(ctx: Context) {
             p.edit().putString("hostPin", it).apply()
         }
 
+    /** 0 = según el teléfono, 1 = día, 2 = noche. */
+    var themeMode: Int
+        get() = p.getInt("themeMode", 0)
+        set(v) = p.edit().putInt("themeMode", v).apply()
+
     var setKestrelRate: Boolean
         get() = p.getBoolean("setRate", true)
         set(v) = p.edit().putBoolean("setRate", v).apply()

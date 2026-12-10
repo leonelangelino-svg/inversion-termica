@@ -54,6 +54,14 @@ class TowerViewModel(app: Application) : AndroidViewModel(app) {
     var scanError by mutableStateOf<String?>(null)
     var alarmActive by mutableStateOf(false)
     var thresholds by mutableStateOf(prefs.thresholds)
+    var themeMode by mutableStateOf(prefs.themeMode)
+    fun setTheme(m: Int) { themeMode = m; prefs.themeMode = m }
+
+    /** Modo demo: 0 favorable, 1 precaución, 2 alerta; null = datos reales. */
+    var demo by mutableStateOf<Int?>(null)
+    fun setDemo(d: Int?) { demo = d; evaluator.reset(); history.clear(); if (d == null) kestrel = KestrelData() }
+
+    fun setHeights(h: List<Double>) { heights = h; prefs.heights = h }
     val history = mutableStateListOf<Double?>()      // gradiente cada 2 s, últimos 10 min
     val log = mutableStateListOf<LogEntry>()
 
@@ -77,9 +85,9 @@ class TowerViewModel(app: Application) : AndroidViewModel(app) {
         pin = { prefs.kestrelPin }, hostPin = { prefs.hostPin }, setRate = { prefs.setKestrelRate },
         onStatus = { kestrelStatus = it },
         onSensors = { s ->
-            kestrel = kestrel.copy(windKmh = s.windKmh, tempC = s.tempC, humidity = s.humidityPct, lastMs = System.currentTimeMillis())
+            if (demo == null) kestrel =kestrel.copy(windKmh = s.windKmh, tempC = s.tempC, humidity = s.humidityPct, lastMs = System.currentTimeMillis())
         },
-        onDeltaT = { dt -> kestrel = kestrel.copy(deltaT = dt, lastMs = System.currentTimeMillis()) })
+        onDeltaT = { dt -> if (demo == null) kestrel =kestrel.copy(deltaT = dt, lastMs = System.currentTimeMillis()) })
 
     init {
         viewModelScope.launch {
@@ -150,7 +158,18 @@ class TowerViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
 
-        temps = assigned.mapIndexed { i, mac ->
+        demo?.let { d ->
+            val n = { s: Double -> (Math.random() - 0.5) * s }
+            // abajo -> arriba, viento km/h, Delta T, temperatura y humedad de la Kestrel
+            val sc = when (d) {
+                0 -> listOf(24.6, 24.3, 24.0, 9.0, 5.0, 24.3, 55.0)
+                1 -> listOf(26.3, 26.2, 26.3, 4.5, 9.0, 27.0, 43.0)
+                else -> listOf(19.0, 19.7, 20.4, 2.5, 3.5, 20.0, 70.0)
+            }
+            temps = listOf(sc[0] + n(0.06), sc[1] + n(0.06), sc[2] + n(0.06))
+            kestrel = KestrelData(sc[3] + n(1.0), sc[5] + n(0.1), sc[6] + n(1.0), sc[4] + n(0.2), now)
+        }
+        if (demo == null) temps = assigned.mapIndexed { i, mac ->
             val s = mac?.let { sensors[it] }
             if (s?.tempC == null || now - s.lastSeenMs > timeout) null else s.tempC + offsets[i]
         }
