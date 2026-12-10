@@ -11,6 +11,10 @@ import androidx.lifecycle.viewModelScope
 import ar.inversion.core.BtHomeReading
 import ar.inversion.core.Calibration
 import ar.inversion.core.Evaluator
+import ar.inversion.core.Job
+import ar.inversion.core.JobEvent
+import ar.inversion.core.JobSample
+import ar.inversion.core.Pause
 import ar.inversion.core.Kestrel
 import ar.inversion.core.Level
 import ar.inversion.core.Psychro
@@ -76,6 +80,90 @@ class TowerViewModel(app: Application) : AndroidViewModel(app) {
 
     private var lastAlarmMs = 0L
 
+    // ---------- Trabajos ----------
+    private val jobStore = JobStore(app)
+    private val gps = Gps(app)
+    val jobs = mutableStateListOf<Job>().apply { addAll(jobStore.all()) }
+    /** Trabajo en curso (sin fin), si hay. */
+    var job by mutableStateOf<Job?>(jobs.firstOrNull { !it.finished })
+        private set
+    private var lastSampleMs = 0L
+    private val sampleEveryMs = 60_000L
+
+    private fun putJob(j: Job) {
+        job = if (j.finished) null else j
+        val i = jobs.indexOfFirst { it.id == j.id }
+        if (i >= 0) jobs[i] = j else jobs.add(0, j)
+        jobStore.save(j)
+    }
+
+    fun startJob(client: String, field: String, plannedHa: Double?) {
+        if (job != null) return
+        val now = System.currentTimeMillis()
+        val loc = gps.fresh()
+        val id = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").format(java.time.LocalDateTime.now())
+        putJob(Job(id = id, client = client.trim(), field = field.trim(), plannedHa = plannedHa, startMs = now,
+            lat = loc?.latitude, lon = loc?.longitude, demo = demo != null,
+            events = listOf(JobEvent(now, "Inicio del trabajo", verdict?.level))))
+        gps.start()
+        lastSampleMs = 0L; recordSample(now)
+    }
+
+    fun pauseJob(reason: String) {
+        val j = job ?: return
+        if (j.paused) return
+        val now = System.currentTimeMillis()
+        recordSample(now)
+        putJob(job!!.copy(pauses = j.pauses + Pause(now, null, reason), events = job!!.events + JobEvent(now, "Pausa: $reason", verdict?.level)))
+    }
+
+    fun resumeJob() {
+        val j = job ?: return
+        if (!j.paused) return
+        val now = System.currentTimeMillis()
+        val ps = j.pauses.toMutableList(); ps[ps.lastIndex] = ps.last().copy(endMs = now)
+        putJob(j.copy(pauses = ps, events = j.events + JobEvent(now, "Reanuda", verdict?.level)))
+        recordSample(now)
+    }
+
+    fun finishJob(doneHa: Double?, notes: String) {
+        if (job == null) return
+        val now = System.currentTimeMillis()
+        recordSample(now)
+        val j = job!!
+        val ps = j.pauses.toMutableList()
+        if (j.paused) ps[ps.lastIndex] = ps.last().copy(endMs = now)
+        putJob(j.copy(endMs = now, doneHa = doneHa, notes = notes.trim(), pauses = ps,
+            events = j.events + JobEvent(now, "Fin del trabajo", verdict?.level)))
+        gps.stop()
+    }
+
+    fun updateJob(j: Job) = putJob(j)
+
+    fun deleteJob(id: String) {
+        if (job?.id == id) { job = null; gps.stop() }
+        jobs.removeAll { it.id == id }; jobStore.delete(id)
+    }
+
+    private fun recordSample(now: Long) {
+        val j = job ?: return
+        val loc = gps.fresh()
+        val v = verdict
+        val kFresh = now - kestrel.lastMs <= thresholds.sensorTimeoutSec * 1000L
+        val s = JobSample(now, v?.level, !j.paused, temps, v?.gradient,
+            if (kFresh) kestrel.windKmh else null, if (kFresh) currentDeltaT() else null,
+            if (kFresh) kestrel.tempC else null, if (kFresh) kestrel.humidity else null,
+            loc?.latitude, loc?.longitude)
+        putJob(j.copy(samples = j.samples + s, demo = j.demo || demo != null,
+            lat = j.lat ?: loc?.latitude, lon = j.lon ?: loc?.longitude))
+        lastSampleMs = now
+    }
+
+    private fun currentDeltaT(): Double? = kestrel.deltaT ?: run {
+        val t = kestrel.tempC; val h = kestrel.humidity
+        if (t != null && h != null) Psychro.deltaT(t, h) else null
+    }
+
     private val scanner = SensorScanner(app,
         onBtHome = { mac, name, rssi, r -> onReading(mac, name, rssi, r) },
         onKestrel = { mac, name, rssi -> kestrels[mac] = SeenKestrel(mac, name, rssi) },
@@ -90,6 +178,7 @@ class TowerViewModel(app: Application) : AndroidViewModel(app) {
         onDeltaT = { dt -> if (demo == null) kestrel =kestrel.copy(deltaT = dt, lastMs = System.currentTimeMillis()) })
 
     init {
+        if (job != null) gps.start()
         viewModelScope.launch {
             while (true) { tick(); delay(2000) }
         }
@@ -177,10 +266,7 @@ class TowerViewModel(app: Application) : AndroidViewModel(app) {
         val kFresh = now - kestrel.lastMs <= timeout
         val wind = if (kFresh) kestrel.windKmh else null
         // Delta T: el de la Kestrel; si no llega, calculado con su temperatura y humedad.
-        val dt = if (!kFresh) null else kestrel.deltaT ?: run {
-            val t = kestrel.tempC; val h = kestrel.humidity
-            if (t != null && h != null) Psychro.deltaT(t, h) else null
-        }
+        val dt = if (!kFresh) null else currentDeltaT()
 
         val lt = LocalTime.now()
         val v = evaluator.evaluate(Snapshot(now / 1000, lt.hour * 60 + lt.minute, temps, wind, dt))
@@ -189,6 +275,7 @@ class TowerViewModel(app: Application) : AndroidViewModel(app) {
         history.add(v.gradient); while (history.size > 300) history.removeAt(0)
 
         if (prev != v.level) {
+            job?.let { j -> putJob(j.copy(events = j.events + JobEvent(now, v.reasons.first(), v.level))) }
             log.add(0, LogEntry(lt.format(DateTimeFormatter.ofPattern("HH:mm")), v.level, v.reasons.first()))
             while (log.size > 50) log.removeAt(log.size - 1)
             if (v.level == Level.STOP) { alarmActive = true; alarm.ring(); lastAlarmMs = now }
@@ -197,7 +284,8 @@ class TowerViewModel(app: Application) : AndroidViewModel(app) {
         } else if (v.level == Level.STOP && alarmActive && now - lastAlarmMs > 30_000) {
             alarm.ring(); lastAlarmMs = now
         }
+        if (job != null && now - lastSampleMs >= sampleEveryMs) recordSample(now)
     }
 
-    override fun onCleared() { stopBluetooth(); alarm.release() }
+    override fun onCleared() { stopBluetooth(); gps.stop(); alarm.release() }
 }
