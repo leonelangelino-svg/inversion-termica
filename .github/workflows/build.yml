@@ -28,7 +28,7 @@ jobs:
           name: inversion-termica-apk
           path: app/build/outputs/apk/debug/app-debug.apk
       - name: Publicar versión para descargar desde el teléfono
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -36,3 +36,13 @@ jobs:
           gh release create "v0.1.${{ github.run_number }}" inversion-termica.apk \
             --title "Versión 0.1.${{ github.run_number }}" \
             --notes "APK de prueba compilado desde ${GITHUB_SHA::7}."
+      - name: Publicar versión de prueba de este cambio
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk inversion-termica.apk
+          gh release create "prueba-${{ github.run_number }}" inversion-termica.apk --prerelease \
+            --target "${{ github.head_ref }}" \
+            --title "Prueba ${{ github.run_number }}: ${{ github.event.pull_request.title }}" \
+            --notes "Versión de prueba del cambio #${{ github.event.pull_request.number }}. No reemplaza a la última versión estable."
