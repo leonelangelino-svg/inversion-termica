@@ -19,6 +19,15 @@ App Android que detecta inversión térmica a campo para frenar aplicaciones con
 
 Los umbrales se cambian en Ajustes. Son valores de partida, a ajustar a campo y con la normativa local.
 
+## Registro de trabajos
+
+Pestaña **Trabajo**: Iniciar (cliente, lote, hectáreas del lote), Pausa con motivo, Reanudar y Fin (hectáreas realizadas y notas). Mientras dura el trabajo la app guarda cada minuto el semáforo, las 3 temperaturas, viento, Delta T, temperatura, humedad y la posición GPS del teléfono, más cada cambio del semáforo. Cada trabajo se exporta como:
+
+- **Informe PDF** para el productor (resumen del clima, gráfico de viento y semáforo, pausas y eventos).
+- **Planilla CSV** (separador `;`, coma decimal, hora local y UTC ISO 8601) para cruzar con los registros de vuelo del DJI AGRAS T50 (SmartFarm exporta los vuelos en Excel con fecha y hora; los logs sincronizados por terceros traen el recorrido en KML). El cruce se hace por ventana de tiempo y posición.
+
+Los trabajos quedan en la memoria interna del teléfono (`files/trabajos/*.json`).
+
 ## Estructura
 
 - `core/`: lógica sin Android, con pruebas (BTHome, HDLC/LiNK, mediciones de la Kestrel, reglas, calibración, Delta T).

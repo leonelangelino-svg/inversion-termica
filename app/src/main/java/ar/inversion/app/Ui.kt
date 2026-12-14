@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.List
@@ -64,7 +65,7 @@ private fun dtLevel(d: Double?, t: Thresholds) = when { d == null -> null; d > t
 
 // ---------- Estructura: menú lateral (la pantalla va horizontal sobre el control del dron) ----------
 private enum class Tab(val label: String, val icon: ImageVector) {
-    TORRE("Torre", Icons.Filled.Home), EQUIPOS("Equipos", Icons.Filled.List),
+    TORRE("Torre", Icons.Filled.Home), TRABAJO("Trabajo", Icons.Filled.DateRange), EQUIPOS("Equipos", Icons.Filled.List),
     AJUSTES("Ajustes", Icons.Filled.Settings), REGISTRO("Registro", Icons.Filled.Info)
 }
 
@@ -85,11 +86,12 @@ fun AppScreen(vm: TowerViewModel) {
             Spacer(Modifier.weight(1f))
         }
         Column(Modifier.weight(1f).fillMaxHeight()) {
-            StatusBanner(vm, compact = tab != Tab.TORRE)
+            StatusBanner(vm, compact = tab != Tab.TORRE) { tab = Tab.TRABAJO }
             vm.scanError?.let { Text(it, color = pal.stop, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) }
             if (tab == Tab.TORRE) TowerTab(vm, Modifier.weight(1f))
             else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when (tab) {
+                    Tab.TRABAJO -> JobsTab(vm)
                     Tab.EQUIPOS -> DevicesTab(vm)
                     Tab.AJUSTES -> SettingsTab(vm)
                     else -> LogTab(vm)
@@ -101,7 +103,7 @@ fun AppScreen(vm: TowerViewModel) {
 
 // ---------- Semáforo (franja de arriba) ----------
 @Composable
-private fun StatusBanner(vm: TowerViewModel, compact: Boolean) {
+private fun StatusBanner(vm: TowerViewModel, compact: Boolean, openJob: () -> Unit) {
     val pal = LocalPal.current
     val v = vm.verdict
     val bg = pal.of(v?.level); val fg = onLevel(v?.level)
@@ -117,6 +119,7 @@ private fun StatusBanner(vm: TowerViewModel, compact: Boolean) {
             Text(v?.reasons?.joinToString(" · ") ?: "Buscando sensores…", color = fg, fontSize = if (compact) 13.sp else 17.sp,
                 fontWeight = FontWeight.SemiBold, maxLines = if (compact) 1 else 2, lineHeight = 20.sp)
         }
+        JobPill(vm, fg, openJob)
         if (vm.alarmActive) Button(onClick = { vm.silence() }, modifier = Modifier.height(if (compact) 40.dp else 56.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = pal.stop)) {
             Text("SILENCIAR", fontSize = 17.sp, fontWeight = FontWeight.Black)
@@ -232,7 +235,7 @@ private fun Kpi(label: String, value: String, unit: String, level: Level?, modif
 }
 
 @Composable
-private fun Panel(title: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun Panel(title: String, content: @Composable ColumnScope.() -> Unit) {
     val pal = LocalPal.current
     Column(Modifier.fillMaxWidth().background(pal.panel, RoundedCornerShape(12.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(title, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = pal.ink)
