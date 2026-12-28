@@ -1,7 +1,7 @@
 package ar.inversion.core
 
 /**
- * Rangos recomendados que se muestran debajo de cada dato. Son solo de referencia: el semáforo usa [Thresholds].
+ * Rangos recomendados que se muestran debajo de cada dato. Los límites de viento de [Thresholds] salen de acá.
  *
  * Fuente: Elorza, F. M. (2026), "Protección de cultivos con drones. Fundamentos técnicos y buenas prácticas",
  * CASAFE / Editorial Facultad de Agronomía (UBA). Viento y Delta T: secciones 7.3, 7.4 y 9.6.

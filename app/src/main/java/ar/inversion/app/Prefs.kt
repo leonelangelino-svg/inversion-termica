@@ -51,13 +51,15 @@ class Prefs(ctx: Context) {
                 gStop = p.getFloat("gStop", d.gStop.toFloat()).toDouble(),
                 persistSec = p.getInt("persistSec", d.persistSec),
                 wCalm = p.getFloat("wCalm", d.wCalm.toFloat()).toDouble(),
-                wMax = p.getFloat("wMax", d.wMax.toFloat()).toDouble(),
+                // Lo guardado antes de adoptar el manual (frenaba a 20 km/h) no se usa.
+                wMax = if (p.getBoolean("windManual", false)) p.getFloat("wMax", d.wMax.toFloat()).toDouble() else d.wMax,
                 dtMax = p.getFloat("dtMax", d.dtMax.toFloat()).toDouble(),
                 sunriseMin = p.getInt("sunrise", d.sunriseMin),
                 sunsetMin = p.getInt("sunset", d.sunsetMin),
             )
         }
         set(t) = p.edit()
+            .putBoolean("windManual", true)
             .putFloat("gStop", t.gStop.toFloat()).putInt("persistSec", t.persistSec)
             .putFloat("wCalm", t.wCalm.toFloat()).putFloat("wMax", t.wMax.toFloat())
             .putFloat("dtMax", t.dtMax.toFloat()).putInt("sunrise", t.sunriseMin).putInt("sunset", t.sunsetMin)

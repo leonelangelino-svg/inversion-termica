@@ -76,7 +76,7 @@ private fun range(r: ClosedFloatingPointRange<Double>, unit: String) = "${lim(r.
 private fun f2(v: Double?) = v?.let { "%.2f".format(it) } ?: "--"
 
 private fun gradLevel(g: Double?, t: Thresholds) = when { g == null -> null; g >= t.gStop -> Level.STOP; g >= t.gNear -> Level.WARN; else -> Level.OK }
-private fun windLevel(w: Double?, t: Thresholds) = when { w == null -> null; w < t.wCalm || w >= t.wMax -> Level.STOP; w < t.wLow || w > t.wHigh -> Level.WARN; else -> Level.OK }
+private fun windLevel(w: Double?, t: Thresholds) = when { w == null -> null; w < t.wCalm || w > t.wMax -> Level.STOP; w < t.wLow || w > t.wHigh -> Level.WARN; else -> Level.OK }
 private fun dtLevel(d: Double?, t: Thresholds) = when { d == null -> null; d > t.dtMax -> Level.STOP; d > t.dtHigh || d < t.dtLow -> Level.WARN; else -> Level.OK }
 
 // ---------- Estructura: menú lateral (la pantalla va horizontal sobre el control del dron) ----------
@@ -543,8 +543,8 @@ private fun SettingsTab(vm: TowerViewModel) {
         val t = vm.thresholds
         Num("Inversión desde (°C)", t.gStop) { vm.updateThresholds(t.copy(gStop = it)) }
         Num("Sostenida durante (min)", t.persistSec / 60.0) { vm.updateThresholds(t.copy(persistSec = (it * 60).toInt())) }
-        Num("Viento calmo bajo (km/h)", t.wCalm) { vm.updateThresholds(t.copy(wCalm = it)) }
-        Num("Frenar con viento desde (km/h)", t.wMax) { vm.updateThresholds(t.copy(wMax = it)) }
+        Num("Frenar con viento menor a (km/h)", t.wCalm) { vm.updateThresholds(t.copy(wCalm = it)) }
+        Num("Frenar con viento mayor a (km/h)", t.wMax) { vm.updateThresholds(t.copy(wMax = it)) }
         Num("Frenar con Delta T mayor a", t.dtMax) { vm.updateThresholds(t.copy(dtMax = it)) }
         Num("Salida del sol (hora)", t.sunriseMin / 60.0) { vm.updateThresholds(t.copy(sunriseMin = (it * 60).toInt())) }
         Num("Puesta del sol (hora)", t.sunsetMin / 60.0) { vm.updateThresholds(t.copy(sunsetMin = (it * 60).toInt())) }
