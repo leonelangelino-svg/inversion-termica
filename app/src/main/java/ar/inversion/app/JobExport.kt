@@ -2,8 +2,10 @@ package ar.inversion.app
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import androidx.core.content.FileProvider
@@ -56,6 +58,10 @@ object JobExport {
 
         val now = System.currentTimeMillis()
         val s = JobSummary.of(j)
+        BitmapFactory.decodeResource(ctx.resources, R.drawable.logo)?.let { logo ->
+            val lw = 110f; val lh = lw * logo.height / logo.width
+            c.drawBitmap(logo, null, RectF(w - m - lw, m - 16, w - m, m - 16 + lh), Paint(Paint.FILTER_BITMAP_FLAG))
+        }
         c.drawText("Registro de aplicación con dron", m, y, title.apply { textSize = 18f }); y += 26
         line("Cliente", j.client.ifBlank { "--" })
         line("Lote", j.field.ifBlank { "--" })

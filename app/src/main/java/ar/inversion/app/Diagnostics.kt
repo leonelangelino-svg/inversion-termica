@@ -19,6 +19,6 @@ class Diagnostics {
     }
 
     fun report(state: List<String>): String =
-        (listOf("Inversión térmica: diagnóstico de la Kestrel",
+        (listOf("INGEDRONES METEO: diagnóstico de la Kestrel",
             "Teléfono: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}") + state + "" + lines).joinToString("\n")
 }
