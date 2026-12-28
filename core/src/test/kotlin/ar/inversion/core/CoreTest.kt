@@ -108,6 +108,12 @@ class EvaluatorTest {
         assertEquals(Level.WARN, v.level); assertNull(v.gradient)
     }
 
+    @Test fun torreSinDatosAvisaUnaSolaVez() {
+        val v = Evaluator().evaluate(snap(0, listOf(null, null, null)))
+        assertEquals(Level.WARN, v.level)
+        assertEquals(listOf("Torre sin datos: no se puede medir la inversión"), v.reasons)
+    }
+
     @Test fun calmaYDeltaT() {
         assertEquals(Level.STOP, Evaluator().evaluate(snap(0, listOf(20.0, 20.0, 20.1), w = 2.0)).level)
         assertEquals(Level.STOP, Evaluator().evaluate(snap(0, listOf(25.0, 24.6, 24.2), dt = 11.0)).level)

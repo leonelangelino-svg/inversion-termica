@@ -16,8 +16,15 @@ object Kestrel {
     const val MASS_C2P = "85920002-0338-4b83-ae4a-ac1d217adb03"
     const val CCCD = "00002902-0000-1000-8000-00805f9b34fb"
 
-    /** Prefijo del nombre que anuncia una 5500 ("WEATHER - 12345678"). */
-    val NAME_PREFIXES = listOf("WEATHER", "AGRICULTR", "ENVIRO", "FIRE", "HEAT", "PRO")
+    /** Identificador de Nielsen-Kellerman en los datos de fabricante del anuncio Bluetooth. */
+    const val COMPANY_ID = 0x00EA
+
+    /** Nombre de fábrica de la serie 5000: modelo, guion y número de serie ("WEATHER - 12345678"). */
+    private val FACTORY_NAME = Regex("(WEATHER|AGRICULTR|ENVIRO|FIRE|HEAT|PRO|LIVESTOCK|CATTLE|RACING|BALLISTIC|ELITE)\\s*-.*", RegexOption.IGNORE_CASE)
+
+    /** El nombre se puede cambiar en el equipo, por eso también valen el servicio y el fabricante. */
+    fun looksLike(name: String?, hasService: Boolean, hasCompanyId: Boolean): Boolean =
+        hasService || hasCompanyId || (name != null && FACTORY_NAME.matches(name.trim()))
 
     private fun u16(b: ByteArray, i: Int) = (b[i].toInt() and 0xFF) or ((b[i + 1].toInt() and 0xFF) shl 8)
     private fun s16(b: ByteArray, i: Int) = u16(b, i).toShort().toInt()

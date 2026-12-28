@@ -1,5 +1,6 @@
 package ar.inversion.app
 
+import android.content.Intent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,11 +31,14 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ar.inversion.core.Level
@@ -56,6 +60,10 @@ val LocalPal = staticCompositionLocalOf { DayPalette }
 private fun Pal.of(l: Level?) = when (l) { Level.STOP -> stop; Level.WARN -> warn; Level.OK -> ok; null -> mute }
 private fun onLevel(l: Level?) = if (l == Level.WARN) Color(0xFF1A1300) else Color.White
 private fun Level?.label() = when (this) { Level.STOP -> "FRENAR"; Level.WARN -> "PRECAUCIÓN"; Level.OK -> "APLICAR"; null -> "ESPERANDO" }
+/** Teléfonos con poca altura en horizontal: hay que achicar para que nada quede cortado. */
+@Composable
+private fun shortScreen() = LocalConfiguration.current.screenHeightDp < 390
+
 private fun f1(v: Double?) = v?.let { "%.1f".format(it) } ?: "--"
 private fun f2(v: Double?) = v?.let { "%.2f".format(it) } ?: "--"
 
@@ -106,18 +114,19 @@ fun AppScreen(vm: TowerViewModel) {
 private fun StatusBanner(vm: TowerViewModel, compact: Boolean, openJob: () -> Unit) {
     val pal = LocalPal.current
     val v = vm.verdict
+    val low = shortScreen()
     val bg = pal.of(v?.level); val fg = onLevel(v?.level)
-    Row(Modifier.fillMaxWidth().background(bg).padding(horizontal = 16.dp, vertical = if (compact) 6.dp else 10.dp),
+    Row(Modifier.fillMaxWidth().background(bg).padding(horizontal = 16.dp, vertical = if (compact || low) 6.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        LevelIcon(v?.level, fg, if (compact) 34.dp else 64.dp)
+        LevelIcon(v?.level, fg, if (compact) 34.dp else if (low) 48.dp else 64.dp)
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(v?.level.label(), color = fg, fontSize = if (compact) 22.sp else 40.sp, fontWeight = FontWeight.Black, lineHeight = if (compact) 24.sp else 42.sp)
+                Text(v?.level.label(), color = fg, fontSize = if (compact) 22.sp else if (low) 30.sp else 40.sp, fontWeight = FontWeight.Black, lineHeight = if (compact) 24.sp else if (low) 32.sp else 42.sp)
                 if (vm.demo != null) Text("DEMO", color = bg, fontSize = 13.sp, fontWeight = FontWeight.Black,
                     modifier = Modifier.background(fg, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
             }
-            Text(v?.reasons?.joinToString(" · ") ?: "Buscando sensores…", color = fg, fontSize = if (compact) 13.sp else 17.sp,
-                fontWeight = FontWeight.SemiBold, maxLines = if (compact) 1 else 2, lineHeight = 20.sp)
+            Text(v?.reasons?.joinToString(" · ") ?: "Buscando sensores…", color = fg, fontSize = if (compact) 13.sp else if (low) 15.sp else 17.sp,
+                fontWeight = FontWeight.SemiBold, maxLines = if (compact) 1 else 2, lineHeight = if (low) 18.sp else 20.sp, overflow = TextOverflow.Ellipsis)
         }
         JobPill(vm, fg, openJob)
         if (vm.alarmActive) Button(onClick = { vm.silence() }, modifier = Modifier.height(if (compact) 40.dp else 56.dp),
@@ -165,7 +174,8 @@ private fun TowerTab(vm: TowerViewModel, modifier: Modifier) {
     val t = vm.thresholds
     val g = vm.verdict?.gradient
     val k = vm.kestrel
-    Column(modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val low = shortScreen()
+    Column(modifier.fillMaxWidth().padding(if (low) 8.dp else 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Kestrel
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Kpi("Viento", f1(k.windKmh), "km/h", windLevel(k.windKmh, t), Modifier.weight(1f))
@@ -178,12 +188,12 @@ private fun TowerTab(vm: TowerViewModel, modifier: Modifier) {
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.width(150.dp).fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
                 Column {
-                    Text("Arriba − abajo", color = pal.mute, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text(g?.let { "%+.2f".format(it) } ?: "--", color = pal.of(gradLevel(g, t)), fontSize = 36.sp, fontWeight = FontWeight.Black)
+                    Text("Arriba − abajo", color = pal.mute, fontSize = 14.sp, lineHeight = 17.sp, maxLines = 1, fontWeight = FontWeight.SemiBold)
+                    Text(g?.let { "%+.2f".format(it) } ?: "--", color = pal.of(gradLevel(g, t)), fontSize = if (low) 28.sp else 36.sp, lineHeight = if (low) 30.sp else 40.sp, fontWeight = FontWeight.Black)
                     Text(when { g == null -> "falta un sensor"; g > 0 -> "inversión: aire atrapado"; else -> "normal: el aire mezcla" },
-                        color = pal.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        color = pal.ink, fontSize = if (low) 13.sp else 14.sp, lineHeight = 17.sp, maxLines = 1, fontWeight = FontWeight.SemiBold)
                 }
-                DeviceDots(vm)
+                DeviceDots(vm, low)
             }
             Profile(vm.temps, vm.heights, gradLevel(g, t), Modifier.weight(1f).fillMaxHeight())
             Spark(vm.history, t.gStop, Modifier.width(150.dp).fillMaxHeight())
@@ -193,12 +203,14 @@ private fun TowerTab(vm: TowerViewModel, modifier: Modifier) {
 
 /** Estado de los equipos: un punto por sensor y uno por la Kestrel. */
 @Composable
-private fun DeviceDots(vm: TowerViewModel) {
+private fun DeviceDots(vm: TowerViewModel, low: Boolean) {
     val pal = LocalPal.current
     val now = System.currentTimeMillis()
     val timeout = vm.thresholds.sensorTimeoutSec * 1000L
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        vm.heights.forEachIndexed { i, h ->
+        // Con poca altura va un resumen: el detalle por sensor ya está en el perfil de al lado.
+        if (low) { val n = vm.temps.count { it != null }; Dot("Torre $n de 3", n == 3, "") }
+        else vm.heights.forEachIndexed { i, h ->
             val s = vm.assigned.getOrNull(i)?.let { vm.sensors[it] }
             Dot("%.1f m".format(h), vm.temps.getOrNull(i) != null, s?.battery?.let { "pila $it%" } ?: "")
         }
@@ -212,7 +224,7 @@ private fun Dot(label: String, ok: Boolean, sub: String) {
     val pal = LocalPal.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.size(12.dp).background(if (ok) pal.ok else pal.stop, CircleShape))
-        Text(label, color = pal.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = pal.ink, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, fontWeight = FontWeight.Bold)
         if (sub.isNotEmpty()) Text(sub, color = pal.mute, fontSize = 12.sp)
     }
 }
@@ -221,13 +233,14 @@ private fun Dot(label: String, ok: Boolean, sub: String) {
 private fun Kpi(label: String, value: String, unit: String, level: Level?, modifier: Modifier) {
     val pal = LocalPal.current
     val c = pal.of(level)
+    val low = shortScreen()
     Row(modifier.background(pal.panel, RoundedCornerShape(12.dp))
         .border(if (level == null) 1.dp else 3.dp, if (level == null) pal.line else c, RoundedCornerShape(12.dp))
-        .padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        .padding(horizontal = 12.dp, vertical = if (low) 4.dp else 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(label, color = pal.mute, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(label, color = pal.mute, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(value, color = if (level == null) pal.ink else c, fontSize = 32.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                Text(value, color = if (level == null) pal.ink else c, fontSize = if (low) 28.sp else 32.sp, lineHeight = if (low) 31.sp else 38.sp, fontWeight = FontWeight.Black, maxLines = 1)
                 Text(" $unit", color = pal.mute, fontSize = 14.sp, modifier = Modifier.padding(bottom = 6.dp))
             }
         }
@@ -253,13 +266,21 @@ private fun Profile(temps: List<Double?>, heights: List<Double>, level: Level?, 
     val small = TextStyle(color = pal.mute, fontSize = 13.sp)
     Canvas(modifier) {
         val mastX = 56.dp.toPx(); val left = 90.dp.toPx(); val right = size.width - 16.dp.toPx()
-        val top = 18.dp.toPx(); val bottom = size.height - 30.dp.toPx()
+        val top = 14.dp.toPx()
         val maxH = (heights.maxOrNull() ?: 5.0) * 1.12
         val pts = temps.mapIndexedNotNull { i, t -> t?.let { i to it } }
+        // Sin datos no hay escala de temperatura abajo: ese lugar se aprovecha.
+        val bottom = size.height - (if (pts.isEmpty()) 6.dp else 24.dp).toPx()
         val mid = if (pts.isEmpty()) 0.0 else pts.map { it.second }.average()
         val span = maxOf(0.8, pts.maxOfOrNull { abs(it.second - mid) } ?: 0.0) * 1.6
         fun x(t: Double) = (left + (t - (mid - span)) / (2 * span) * (right - left)).toFloat()
         fun y(h: Double) = (bottom - h / maxH * (bottom - top)).toFloat()
+        // Altura en pantalla de cada sensor, con separación mínima para que las etiquetas no se pisen ni las tape el suelo.
+        val gap = minOf(20.dp.toPx(), (bottom - top) / (heights.size + 0.5f))
+        val ys = FloatArray(heights.size)
+        heights.indices.sortedBy { heights[it] }.fold(bottom + gap * 0.4f) { below, i ->
+            minOf(y(heights[i]), below - gap).also { ys[i] = it }
+        }
 
         // suelo y poste
         drawLine(pal.ink, Offset(0f, bottom), Offset(size.width, bottom), 3.dp.toPx())
@@ -268,16 +289,16 @@ private fun Profile(temps: List<Double?>, heights: List<Double>, level: Level?, 
         if (pts.isNotEmpty()) listOf(mid - span * .75, mid, mid + span * .75).forEach { tv ->
             drawLine(pal.line, Offset(x(tv), top), Offset(x(tv), bottom), 1.dp.toPx())
             val r = tm.measure("%.1f°".format(tv), small)
-            drawText(r, topLeft = Offset(x(tv) - r.size.width / 2, bottom + 6.dp.toPx()))
+            drawText(r, topLeft = Offset(x(tv) - r.size.width / 2, bottom + 4.dp.toPx()))
         }
         // línea del perfil
         if (pts.size >= 2) {
             val p = Path()
-            pts.forEachIndexed { k, (i, t) -> if (k == 0) p.moveTo(x(t), y(heights[i])) else p.lineTo(x(t), y(heights[i])) }
+            pts.forEachIndexed { k, (i, t) -> if (k == 0) p.moveTo(x(t), ys[i]) else p.lineTo(x(t), ys[i]) }
             drawPath(p, line, style = Stroke(6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
         heights.forEachIndexed { i, h ->
-            val yy = y(h)
+            val yy = ys[i]
             val hr = tm.measure("%.1f m".format(h), label)
             drawText(hr, topLeft = Offset(mastX - 10.dp.toPx() - hr.size.width, yy - hr.size.height / 2))
             drawRoundRect(pal.ink, Offset(mastX - 9.dp.toPx(), yy - 7.dp.toPx()), Size(18.dp.toPx(), 14.dp.toPx()),
@@ -372,6 +393,18 @@ private fun DevicesTab(vm: TowerViewModel) {
             Kpi("Humedad", vm.kestrel.humidity?.let { "%.0f".format(it) } ?: "--", "%", null, Modifier.weight(1f))
         }
         OutlinedButton(onClick = { pickKestrel = true }) { Text(if (vm.kestrelMac == null) "Elegir Kestrel" else "Cambiar Kestrel") }
+        if (vm.kestrelMac == null) Text("Tocá Elegir Kestrel: la primera vez hay que seleccionarla de la lista.", color = pal.mute, fontSize = 14.sp)
+        else OutlinedButton(onClick = { vm.reconnectKestrel() }) { Text("Reconectar") }
+    }
+
+    Panel("Diagnóstico de conexión") {
+        val ctx = LocalContext.current
+        Text("Si la Kestrel no conecta, tocá Enviar diagnóstico. No incluye el PIN.", color = pal.mute, fontSize = 14.sp)
+        OutlinedButton(onClick = {
+            val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, vm.diagnosticReport())
+            ctx.startActivity(Intent.createChooser(i, "Enviar diagnóstico"))
+        }) { Text("Enviar diagnóstico") }
+        vm.diag.lines.takeLast(12).forEach { Text(it, color = pal.ink, fontSize = 13.sp) }
     }
 
     pickHeight?.let { idx ->
@@ -381,7 +414,7 @@ private fun DevicesTab(vm: TowerViewModel) {
             title = { Text("Sensor a %.1f m".format(vm.heights[idx])) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (list.isEmpty()) Text("No se ven sensores BTHome. Revisá que tengan el firmware pvvx con formato BTHome y que la ubicación del teléfono esté activada.")
+                    if (list.isEmpty()) Text("No se ven sensores BTHome. Revisá que tengan el firmware pvvx con formato BTHome.")
                     Text("Consejo: calentá un sensor con la mano y fijate cuál sube.", fontSize = 13.sp)
                     list.forEach { s ->
                         Text("${s.name ?: s.mac} · ${f2(s.tempC)} °C · ${s.rssi} dBm",
@@ -397,11 +430,19 @@ private fun DevicesTab(vm: TowerViewModel) {
         AlertDialog(onDismissRequest = { pickKestrel = false },
             title = { Text("Elegir Kestrel") },
             text = {
-                Column {
-                    if (list.isEmpty()) Text("No se ve ninguna Kestrel. Prendela, cerrá la app LiNK y esperá unos segundos.")
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (list.isEmpty()) Text("No se ve ninguna Kestrel. En la Kestrel, poné Bluetooth en ON y la conexión en PC/Mobile; cerrá la app Kestrel LiNK y esperá unos segundos.")
                     list.forEach { k ->
                         Text("${k.name ?: k.mac} · ${k.rssi} dBm",
                             Modifier.fillMaxWidth().clickable { vm.chooseKestrel(k.mac); pickKestrel = false }.padding(vertical = 12.dp))
+                    }
+                    val others = vm.others.values.sortedByDescending { it.rssi }.take(8)
+                    if (list.isEmpty() && others.isNotEmpty()) {
+                        Text("Otros equipos cercanos. Si reconocés la Kestrel por el nombre, tocala:", fontSize = 13.sp)
+                        others.forEach { k ->
+                            Text("${k.name} · ${k.rssi} dBm",
+                                Modifier.fillMaxWidth().clickable { vm.chooseKestrel(k.mac); pickKestrel = false }.padding(vertical = 12.dp))
+                        }
                     }
                 }
             },
