@@ -19,14 +19,25 @@ import androidx.core.content.ContextCompat
 class MainActivity : ComponentActivity() {
     private val vm: TowerViewModel by viewModels()
 
-    private val perms = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
-        if (res.values.all { it }) ensureBluetoothOn() else vm.scanError = "Sin permisos de Bluetooth y ubicación la app no puede leer los sensores"
-    }
+    private val perms = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { startIfAllowed() }
     private val enableBt = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { vm.startBluetooth() }
 
-    private fun neededPerms(): Array<String> =
-        if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.ACCESS_FINE_LOCATION)
-        else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+    /** Sin estos no se puede leer ningún equipo. En Android 12+ la ubicación solo se usa para el registro de trabajos. */
+    private val bluetoothPerms: List<String> =
+        if (Build.VERSION.SDK_INT >= 31) listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+        else listOf(Manifest.permission.ACCESS_FINE_LOCATION)
+
+    /** Android 12 ignora el pedido de ubicación precisa si no va junto con la aproximada. */
+    private val allPerms: List<String> =
+        (bluetoothPerms + Manifest.permission.ACCESS_FINE_LOCATION + Manifest.permission.ACCESS_COARSE_LOCATION).distinct()
+
+    private fun granted(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
+
+    private fun startIfAllowed() {
+        if (bluetoothPerms.all(::granted)) ensureBluetoothOn()
+        else vm.scanError = if (Build.VERSION.SDK_INT >= 31) "Falta el permiso \"Dispositivos cercanos\": activalo en los ajustes de Android para esta app"
+                            else "Falta el permiso de ubicación precisa: activalo en los ajustes de Android para esta app"
+    }
 
     @Suppress("DEPRECATION")
     private fun ensureBluetoothOn() {
@@ -53,7 +64,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        val missing = neededPerms().filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
-        if (missing.isEmpty()) ensureBluetoothOn() else perms.launch(missing.toTypedArray())
+        if (allPerms.all(::granted)) startIfAllowed()
+        else if (!vm.permissionsAsked) { vm.permissionsAsked = true; perms.launch(allPerms.toTypedArray()) }
+        else startIfAllowed()
     }
 }

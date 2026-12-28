@@ -7,7 +7,7 @@ App Android que detecta inversión térmica a campo para frenar aplicaciones con
 ## Qué lee
 
 - **3 Xiaomi LYWSD03MMC** con firmware [pvvx](https://github.com/pvvx/ATC_MiThermometer) en formato BTHome v2 sin cifrar, a 0,5, 2,5 y 5 m. Se escuchan por escaneo BLE pasivo, sin conexión.
-- **Kestrel 5500** por LiNK: viento, temperatura, humedad y Delta T. Si la Kestrel tiene modo privado, la app se autentica con su PIN (comando 130).
+- **Kestrel 5500** por LiNK: viento, temperatura, humedad y Delta T. Si la Kestrel tiene modo privado, la app se autentica con su PIN (comando 130); si estaba vinculada a otro teléfono, la libera y la vincula a este. En **Equipos > Diagnóstico de conexión** se ve en qué paso falla y se puede enviar.
 
 ## Semáforo
 

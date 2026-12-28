@@ -1,29 +1,35 @@
 package ar.inversion.app
 
 import android.annotation.SuppressLint
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
+import android.location.LocationManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
+import androidx.core.location.LocationManagerCompat
 import ar.inversion.core.BtHome
 import ar.inversion.core.BtHomeReading
 import ar.inversion.core.Kestrel
 import java.util.UUID
 
 /**
- * Escaneo BLE pasivo: escucha los anuncios BTHome de los Xiaomi (firmware pvvx)
+ * Escaneo BLE: escucha los anuncios BTHome de los Xiaomi (firmware pvvx)
  * y detecta Kestrel cercanas. No se conecta a los Xiaomi.
  */
 @SuppressLint("MissingPermission")
 class SensorScanner(
-    ctx: Context,
+    private val ctx: Context,
     private val onBtHome: (mac: String, name: String?, rssi: Int, r: BtHomeReading) -> Unit,
-    private val onKestrel: (mac: String, name: String?, rssi: Int) -> Unit,
+    private val onKestrel: (device: BluetoothDevice, name: String?, rssi: Int) -> Unit,
+    private val onOther: (device: BluetoothDevice, name: String?, rssi: Int) -> Unit,
     private val onError: (String) -> Unit,
+    private val diag: Diagnostics,
 ) {
     private val adapter = (ctx.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
     private val handler = Handler(Looper.getMainLooper())
@@ -34,20 +40,23 @@ class SensorScanner(
     private val callback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) = handle(result)
         override fun onBatchScanResults(results: MutableList<ScanResult>) = results.forEach { handle(it) }
-        override fun onScanFailed(errorCode: Int) { onError("Falló el escaneo Bluetooth (código $errorCode)") }
+        override fun onScanFailed(errorCode: Int) {
+            diag.add("Falló la búsqueda Bluetooth (código $errorCode)")
+            onError("Falló la búsqueda Bluetooth (código $errorCode). Apagá y prendé el Bluetooth.")
+        }
     }
 
     private fun handle(r: ScanResult) {
         val rec = r.scanRecord ?: return
-        val mac = r.device.address
         val name = rec.deviceName
         rec.getServiceData(bthUuid)?.let { data ->
-            BtHome.parse(data)?.let { onBtHome(mac, name, r.rssi, it) }
+            BtHome.parse(data)?.let { onBtHome(r.device.address, name, r.rssi, it) }
             return
         }
-        val isKestrel = rec.serviceUuids?.contains(kestrelUuid) == true ||
-            (name != null && Kestrel.NAME_PREFIXES.any { name.startsWith(it) })
-        if (isKestrel) onKestrel(mac, name, r.rssi)
+        val isKestrel = Kestrel.looksLike(name,
+            hasService = rec.serviceUuids?.contains(kestrelUuid) == true,
+            hasCompanyId = rec.getManufacturerSpecificData(Kestrel.COMPANY_ID) != null)
+        if (isKestrel) onKestrel(r.device, name, r.rssi) else onOther(r.device, name, r.rssi)
     }
 
     // Android baja la prioridad de un escaneo que dura más de 30 min: lo reiniciamos cada 25.
@@ -59,9 +68,14 @@ class SensorScanner(
         }
     }
 
+    /** Hasta Android 11 el sistema no entrega ningún equipo, y no avisa, si la Ubicación está apagada. */
+    fun locationBlocksScan(): Boolean = Build.VERSION.SDK_INT < 31 &&
+        !LocationManagerCompat.isLocationEnabled(ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager)
+
     fun start() {
+        if (adapter == null || !adapter.isEnabled) { stop(); diag.add("Bluetooth apagado"); onError("Activá el Bluetooth"); return }
+        if (locationBlocksScan()) onError("Activá la Ubicación del teléfono: sin eso Android no muestra los equipos Bluetooth")
         if (running) return
-        if (adapter == null || !adapter.isEnabled) { onError("Activá el Bluetooth"); return }
         running = true
         startInternal()
         handler.postDelayed(restart, 25 * 60 * 1000L)
@@ -78,8 +92,12 @@ class SensorScanner(
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
             .setReportDelay(0)
             .build()
-        try { adapter?.bluetoothLeScanner?.startScan(null, settings, callback) }
-        catch (e: SecurityException) { onError("Faltan permisos de Bluetooth") }
+        try {
+            val s = adapter?.bluetoothLeScanner
+            if (s == null) { running = false; diag.add("El Bluetooth no está listo"); return }
+            s.startScan(null, settings, callback)
+            diag.add("Buscando equipos")
+        } catch (e: SecurityException) { running = false; diag.add("Sin permiso para buscar"); onError("Faltan permisos de Bluetooth") }
     }
 
     private fun stopInternal() {

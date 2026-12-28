@@ -1,6 +1,12 @@
 package ar.inversion.app
 
 import android.app.Application
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -55,6 +61,11 @@ class TowerViewModel(app: Application) : AndroidViewModel(app) {
     var kestrel by mutableStateOf(KestrelData())
     var verdict by mutableStateOf<Verdict?>(null)
     var temps by mutableStateOf<List<Double?>>(listOf(null, null, null))
+    val diag = Diagnostics()
+    /** Otros equipos Bluetooth con nombre, por si la Kestrel no se reconoce sola. */
+    val others = mutableStateMapOf<String, SeenKestrel>()
+    private val seenMacs = HashSet<String>()
+    var permissionsAsked = false
     var scanError by mutableStateOf<String?>(null)
     var alarmActive by mutableStateOf(false)
     var thresholds by mutableStateOf(prefs.thresholds)
@@ -166,18 +177,43 @@ class TowerViewModel(app: Application) : AndroidViewModel(app) {
 
     private val scanner = SensorScanner(app,
         onBtHome = { mac, name, rssi, r -> onReading(mac, name, rssi, r) },
-        onKestrel = { mac, name, rssi -> kestrels[mac] = SeenKestrel(mac, name, rssi) },
-        onError = { scanError = it })
+        onKestrel = { d, name, rssi ->
+            if (kestrels[d.address] == null) diag.add("Se ve una Kestrel: ${name ?: "sin nombre"} ($rssi dBm)")
+            seenMacs.add(d.address)
+            kestrels[d.address] = SeenKestrel(d.address, name ?: kestrels[d.address]?.name, rssi)
+            others.remove(d.address)
+            tellClient(d)
+        },
+        onOther = { d, name, rssi ->
+            seenMacs.add(d.address)
+            if (name != null && kestrels[d.address] == null && others[d.address]?.rssi != rssi) others[d.address] = SeenKestrel(d.address, name, rssi)
+            tellClient(d)
+        },
+        onError = { scanError = it }, diag = diag)
 
-    private val kestrelClient = KestrelClient(app,
+    private fun tellClient(d: BluetoothDevice) = kestrelClient.onSeen(d)
+
+    /** Si el usuario apaga y prende el Bluetooth, hay que volver a buscar y conectar. */
+    private val btReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            when (i.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1)) {
+                BluetoothAdapter.STATE_ON -> startBluetooth()
+                BluetoothAdapter.STATE_TURNING_OFF -> { stopBluetooth(); scanError = "Activá el Bluetooth" }
+            }
+        }
+    }
+
+    private val kestrelClient: KestrelClient = KestrelClient(app,
         pin = { prefs.kestrelPin }, hostPin = { prefs.hostPin }, setRate = { prefs.setKestrelRate },
         onStatus = { kestrelStatus = it },
         onSensors = { s ->
             if (demo == null) kestrel =kestrel.copy(windKmh = s.windKmh, tempC = s.tempC, humidity = s.humidityPct, lastMs = System.currentTimeMillis())
         },
-        onDeltaT = { dt -> if (demo == null) kestrel =kestrel.copy(deltaT = dt, lastMs = System.currentTimeMillis()) })
+        onDeltaT = { dt -> if (demo == null) kestrel =kestrel.copy(deltaT = dt, lastMs = System.currentTimeMillis()) },
+        diag = diag)
 
     init {
+        app.registerReceiver(btReceiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
         if (job != null) gps.start()
         viewModelScope.launch {
             while (true) { tick(); delay(2000) }
@@ -214,6 +250,19 @@ class TowerViewModel(app: Application) : AndroidViewModel(app) {
         kestrel = KestrelData()
         kestrelClient.connect(mac)
     }
+
+    /** Corta y vuelve a conectar desde cero. */
+    fun reconnectKestrel() {
+        scanner.stop(); kestrelClient.disconnect(); startBluetooth()
+    }
+
+    fun diagnosticReport(): String = diag.report(listOf(
+        "App: ${BuildConfig.VERSION_NAME}",
+        "Estado: $kestrelStatus",
+        "Aviso: ${scanError ?: "ninguno"}",
+        "Kestrel elegida: ${if (kestrelMac == null) "no" else "sí"}, PIN cargado: ${if (prefs.kestrelPin.length == 4) "sí" else "no"}",
+        "Kestrel a la vista: ${kestrels.size}, equipos Bluetooth en total: ${seenMacs.size + sensors.size}",
+        "Modo demo: ${if (demo == null) "apagado" else "prendido"}"))
 
     fun setKestrelPin(pin: String) { prefs.kestrelPin = pin; kestrelMac?.let { kestrelClient.disconnect(); kestrelClient.connect(it) } }
     fun releaseKestrel() = kestrelClient.releasePrivacy()
@@ -264,6 +313,8 @@ class TowerViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         val kFresh = now - kestrel.lastMs <= timeout
+        // Si la Kestrel dejó de mandar, no dejar en pantalla valores viejos.
+        if (!kFresh && kestrel.lastMs > 0) kestrel = KestrelData()
         val wind = if (kFresh) kestrel.windKmh else null
         // Delta T: el de la Kestrel; si no llega, calculado con su temperatura y humedad.
         val dt = if (!kFresh) null else currentDeltaT()
@@ -287,5 +338,5 @@ class TowerViewModel(app: Application) : AndroidViewModel(app) {
         if (job != null && now - lastSampleMs >= sampleEveryMs) recordSample(now)
     }
 
-    override fun onCleared() { stopBluetooth(); gps.stop(); alarm.release() }
+    override fun onCleared() { getApplication<Application>().unregisterReceiver(btReceiver); stopBluetooth(); gps.stop(); alarm.release() }
 }

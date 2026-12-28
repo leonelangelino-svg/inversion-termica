@@ -44,12 +44,14 @@ class Evaluator(var t: Thresholds = Thresholds()) {
         val warn = mutableListOf<String>()
         val bottom = s.tempsByHeight.firstOrNull()
         val top = s.tempsByHeight.lastOrNull()
-        s.tempsByHeight.forEachIndexed { i, v -> if (v == null) warn += "Sensor ${i + 1} sin datos" }
+        val noTower = s.tempsByHeight.all { it == null }
+        if (!noTower) s.tempsByHeight.forEachIndexed { i, v -> if (v == null) warn += "Sensor ${i + 1} sin datos" }
         val g = if (bottom != null && top != null) top - bottom else null
 
         if (g == null) {
             invSince = null
-            warn += "No se puede medir la inversión: falta el sensor de arriba o el de abajo"
+            warn += if (noTower) "Torre sin datos: no se puede medir la inversión"
+                    else "No se puede medir la inversión: falta el sensor de arriba o el de abajo"
         } else if (g >= t.gStop) {
             val since = invSince ?: s.epochSec.also { invSince = it }
             val held = s.epochSec - since
