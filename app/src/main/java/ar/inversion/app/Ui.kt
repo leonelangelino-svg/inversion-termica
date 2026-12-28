@@ -195,7 +195,7 @@ private fun TowerTab(vm: TowerViewModel, modifier: Modifier) {
     Column(modifier.fillMaxWidth().padding(if (low) 8.dp else 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Kestrel
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Kpi("Viento", f1(k.windKmh), "km/h", windLevel(k.windKmh, t), Modifier.weight(1.6f), range(Recommended.WIND_KMH, "km/h")) {
+            Kpi("Viento", f1(k.windKmh), "km/h", windLevel(k.windKmh, t), Modifier.weight(1.8f), range(Recommended.WIND_KMH, "km/h")) {
                 WindArrow(WindDirection.usable(k.directionDeg, k.windKmh), noWind = k.directionDeg != null && k.windKmh != null)
             }
             Kpi("Delta T", f1(k.deltaT), "°C", dtLevel(k.deltaT, t), Modifier.weight(1f), range(Recommended.DELTA_T, "°C"))
