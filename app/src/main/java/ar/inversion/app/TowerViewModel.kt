@@ -42,6 +42,8 @@ data class SeenKestrel(val mac: String, val name: String?, val rssi: Int)
 data class KestrelData(
     val windKmh: Double? = null, val tempC: Double? = null, val humidity: Double? = null,
     val deltaT: Double? = null, val lastMs: Long = 0,
+    /** Grados respecto del norte magnético, desde donde sopla. */
+    val directionDeg: Int? = null,
 )
 
 data class LogEntry(val time: String, val level: Level, val text: String)
@@ -207,7 +209,7 @@ class TowerViewModel(app: Application) : AndroidViewModel(app) {
         pin = { prefs.kestrelPin }, hostPin = { prefs.hostPin }, setRate = { prefs.setKestrelRate },
         onStatus = { kestrelStatus = it },
         onSensors = { s ->
-            if (demo == null) kestrel =kestrel.copy(windKmh = s.windKmh, tempC = s.tempC, humidity = s.humidityPct, lastMs = System.currentTimeMillis())
+            if (demo == null) kestrel =kestrel.copy(windKmh = s.windKmh, tempC = s.tempC, humidity = s.humidityPct, directionDeg = s.directionDeg, lastMs = System.currentTimeMillis())
         },
         onDeltaT = { dt -> if (demo == null) kestrel =kestrel.copy(deltaT = dt, lastMs = System.currentTimeMillis()) },
         diag = diag)
@@ -305,7 +307,7 @@ class TowerViewModel(app: Application) : AndroidViewModel(app) {
                 else -> listOf(19.0, 19.7, 20.4, 2.5, 3.5, 20.0, 70.0)
             }
             temps = listOf(sc[0] + n(0.06), sc[1] + n(0.06), sc[2] + n(0.06))
-            kestrel = KestrelData(sc[3] + n(1.0), sc[5] + n(0.1), sc[6] + n(1.0), sc[4] + n(0.2), now)
+            kestrel = KestrelData(sc[3] + n(1.0), sc[5] + n(0.1), sc[6] + n(1.0), sc[4] + n(0.2), now, 225 + n(16.0).toInt())
         }
         if (demo == null) temps = assigned.mapIndexed { i, mac ->
             val s = mac?.let { sensors[it] }

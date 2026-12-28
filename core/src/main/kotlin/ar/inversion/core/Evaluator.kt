@@ -10,10 +10,11 @@ data class Thresholds(
     val gStop: Double = 0.3,        // °C, arriba menos abajo
     val gNear: Double = -0.1,       // °C, perfil casi plano
     val persistSec: Int = 150,      // inversión sostenida antes de frenar
-    val wCalm: Double = 3.0,        // km/h
-    val wLow: Double = 5.0,
+    // Viento en km/h, según el manual de buenas prácticas (ver Recommended): se aplica entre 3 y 15.
+    val wCalm: Double = 3.0,
+    val wLow: Double = 3.0,
     val wHigh: Double = 15.0,
-    val wMax: Double = 20.0,
+    val wMax: Double = 15.0,
     val dtLow: Double = 2.0,
     val dtHigh: Double = 8.0,
     val dtMax: Double = 10.0,
@@ -65,9 +66,9 @@ class Evaluator(var t: Thresholds = Thresholds()) {
         val w = s.windKmh
         if (w == null) warn += "Sin datos de viento"
         else {
-            if (w < t.wCalm && (g == null || g >= 0)) stop += "Viento calmo (${fmt(w)} km/h) con aire estable"
+            if (w < t.wCalm) stop += "Viento calmo (${fmt(w)} km/h)" + if (g != null && g >= 0) " con aire estable" else ""
             else if (w < t.wLow) warn += "Viento bajo (${fmt(w)} km/h)"
-            if (w >= t.wMax) stop += "Viento fuerte (${fmt(w)} km/h)"
+            if (w > t.wMax) stop += "Viento fuerte (${fmt(w)} km/h)"
             else if (w > t.wHigh) warn += "Viento alto (${fmt(w)} km/h)"
         }
 

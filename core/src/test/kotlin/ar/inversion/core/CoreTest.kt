@@ -85,6 +85,31 @@ class KestrelTest {
     }
 }
 
+class WindDirectionTest {
+    @Test fun puntosCardinales() {
+        assertEquals("N", WindDirection.point(0)); assertEquals("N", WindDirection.point(360)); assertEquals("N", WindDirection.point(338))
+        assertEquals("NE", WindDirection.point(23)); assertEquals("O", WindDirection.point(270)); assertEquals("SO", WindDirection.point(225))
+    }
+
+    @Test fun laFlechaVaHaciaDondeSopla() {
+        assertEquals(45, WindDirection.downwind(225)); assertEquals(180, WindDirection.downwind(0)); assertEquals(0, WindDirection.downwind(180))
+    }
+
+    @Test fun sinVientoNoHayDireccion() {
+        assertNull(WindDirection.usable(225, 0.0)); assertNull(WindDirection.usable(null, 10.0)); assertNull(WindDirection.usable(225, null))
+        assertEquals(225, WindDirection.usable(225, 8.0)); assertEquals(0, WindDirection.usable(360, 8.0))
+    }
+}
+
+class WindLimitsTest {
+    private fun level(w: Double) = Evaluator().evaluate(Snapshot(0, 600, listOf(25.0, 24.5, 24.0), w, 5.0)).level
+
+    @Test fun vientoSegunElManual() {
+        assertEquals(Level.STOP, level(2.9)); assertEquals(Level.OK, level(3.0)); assertEquals(Level.OK, level(4.0))
+        assertEquals(Level.OK, level(15.0)); assertEquals(Level.STOP, level(15.1))
+    }
+}
+
 class EvaluatorTest {
     private fun snap(sec: Long, temps: List<Double?>, w: Double = 10.0, dt: Double = 5.0, min: Int = 600) =
         Snapshot(sec, min, temps, w, dt)

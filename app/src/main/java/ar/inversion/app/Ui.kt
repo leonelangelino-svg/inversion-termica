@@ -2,6 +2,7 @@ package ar.inversion.app
 
 import android.content.Intent
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,9 +31,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -42,7 +45,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ar.inversion.core.Level
+import ar.inversion.core.Recommended
 import ar.inversion.core.Thresholds
+import ar.inversion.core.WindDirection
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
@@ -65,10 +70,13 @@ private fun Level?.label() = when (this) { Level.STOP -> "FRENAR"; Level.WARN ->
 private fun shortScreen() = LocalConfiguration.current.screenHeightDp < 390
 
 private fun f1(v: Double?) = v?.let { "%.1f".format(it) } ?: "--"
+/** Límite sin decimales de más: 5, 7,5. */
+private fun lim(v: Double) = if (v % 1.0 == 0.0) "%.0f".format(v) else "%.1f".format(v)
+private fun range(r: ClosedFloatingPointRange<Double>, unit: String) = "${lim(r.start)} a ${lim(r.endInclusive)} $unit"
 private fun f2(v: Double?) = v?.let { "%.2f".format(it) } ?: "--"
 
 private fun gradLevel(g: Double?, t: Thresholds) = when { g == null -> null; g >= t.gStop -> Level.STOP; g >= t.gNear -> Level.WARN; else -> Level.OK }
-private fun windLevel(w: Double?, t: Thresholds) = when { w == null -> null; w < t.wCalm || w >= t.wMax -> Level.STOP; w < t.wLow || w > t.wHigh -> Level.WARN; else -> Level.OK }
+private fun windLevel(w: Double?, t: Thresholds) = when { w == null -> null; w < t.wCalm || w > t.wMax -> Level.STOP; w < t.wLow || w > t.wHigh -> Level.WARN; else -> Level.OK }
 private fun dtLevel(d: Double?, t: Thresholds) = when { d == null -> null; d > t.dtMax -> Level.STOP; d > t.dtHigh || d < t.dtLow -> Level.WARN; else -> Level.OK }
 
 // ---------- Estructura: menú lateral (la pantalla va horizontal sobre el control del dron) ----------
@@ -124,6 +132,8 @@ private fun StatusBanner(vm: TowerViewModel, compact: Boolean, openJob: () -> Un
                 Text(v?.level.label(), color = fg, fontSize = if (compact) 22.sp else if (low) 30.sp else 40.sp, fontWeight = FontWeight.Black, lineHeight = if (compact) 24.sp else if (low) 32.sp else 42.sp)
                 if (vm.demo != null) Text("DEMO", color = bg, fontSize = 13.sp, fontWeight = FontWeight.Black,
                     modifier = Modifier.background(fg, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
+                Spacer(Modifier.weight(1f))
+                Logo(Modifier.height(if (compact) 24.dp else if (low) 32.dp else 42.dp))
             }
             Text(v?.reasons?.joinToString(" · ") ?: "Buscando sensores…", color = fg, fontSize = if (compact) 13.sp else if (low) 15.sp else 17.sp,
                 fontWeight = FontWeight.SemiBold, maxLines = if (compact) 1 else 2, lineHeight = if (low) 18.sp else 20.sp, overflow = TextOverflow.Ellipsis)
@@ -134,6 +144,13 @@ private fun StatusBanner(vm: TowerViewModel, compact: Boolean, openJob: () -> Un
             Text("SILENCIAR", fontSize = 17.sp, fontWeight = FontWeight.Black)
         }
     }
+}
+
+/** Logo de la empresa sobre fondo blanco: el dron es azul oscuro y se perdería sobre el semáforo o de noche. */
+@Composable
+private fun Logo(modifier: Modifier) {
+    Image(painterResource(R.drawable.logo), contentDescription = "INGEDRONES METEO",
+        modifier = modifier.aspectRatio(520f / 214f).background(Color.White, RoundedCornerShape(6.dp)).padding(3.dp))
 }
 
 /** Ícono dibujado: tilde (aplicar), triángulo con ! (precaución), octógono con barra (frenar). */
@@ -178,10 +195,14 @@ private fun TowerTab(vm: TowerViewModel, modifier: Modifier) {
     Column(modifier.fillMaxWidth().padding(if (low) 8.dp else 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Kestrel
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Kpi("Viento", f1(k.windKmh), "km/h", windLevel(k.windKmh, t), Modifier.weight(1f))
-            Kpi("Delta T", f1(k.deltaT), "°C", dtLevel(k.deltaT, t), Modifier.weight(1f))
-            Kpi("Temperatura", f1(k.tempC), "°C", null, Modifier.weight(1f))
-            Kpi("Humedad", k.humidity?.let { "%.0f".format(it) } ?: "--", "%", null, Modifier.weight(1f))
+            Kpi("Viento", f1(k.windKmh), "km/h", windLevel(k.windKmh, t), Modifier.weight(1.8f), range(Recommended.WIND_KMH, "km/h")) {
+                WindArrow(WindDirection.usable(k.directionDeg, k.windKmh), noWind = k.directionDeg != null && k.windKmh != null)
+            }
+            Kpi("Delta T", f1(k.deltaT), "°C", dtLevel(k.deltaT, t), Modifier.weight(1f), range(Recommended.DELTA_T, "°C"))
+            Kpi("Temperatura", f1(k.tempC), "°C", null, Modifier.weight(1f),
+                "hasta ${lim(Recommended.TEMP_MAX_C)} °C", k.tempC?.let { it > Recommended.TEMP_MAX_C } == true)
+            Kpi("Humedad", k.humidity?.let { "%.0f".format(it) } ?: "--", "%", null, Modifier.weight(1f),
+                "desde ${lim(Recommended.HUMIDITY_MIN_PCT)} %", k.humidity?.let { it < Recommended.HUMIDITY_MIN_PCT } == true)
         }
         // Perfil
         Row(Modifier.weight(1f).fillMaxWidth().background(pal.panel, RoundedCornerShape(12.dp)).padding(10.dp),
@@ -230,7 +251,8 @@ private fun Dot(label: String, ok: Boolean, sub: String) {
 }
 
 @Composable
-private fun Kpi(label: String, value: String, unit: String, level: Level?, modifier: Modifier) {
+private fun Kpi(label: String, value: String, unit: String, level: Level?, modifier: Modifier,
+                range: String? = null, outOfRange: Boolean = false, side: (@Composable () -> Unit)? = null) {
     val pal = LocalPal.current
     val c = pal.of(level)
     val low = shortScreen()
@@ -241,9 +263,37 @@ private fun Kpi(label: String, value: String, unit: String, level: Level?, modif
             Text(label, color = pal.mute, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(value, color = if (level == null) pal.ink else c, fontSize = if (low) 28.sp else 32.sp, lineHeight = if (low) 31.sp else 38.sp, fontWeight = FontWeight.Black, maxLines = 1)
-                Text(" $unit", color = pal.mute, fontSize = 14.sp, modifier = Modifier.padding(bottom = 6.dp))
+                Text(" $unit", color = pal.mute, fontSize = 14.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(bottom = 6.dp))
+            }
+            // Rango recomendado, más chico que el dato. En negrita si la medición quedó afuera.
+            if (range != null) Text(range, color = if (outOfRange) pal.ink else pal.mute, fontSize = 13.sp, lineHeight = 16.sp,
+                fontWeight = if (outOfRange) FontWeight.Black else FontWeight.Medium, maxLines = 1, softWrap = false)
+        }
+        side?.invoke()
+    }
+}
+
+/** Rosa con el norte arriba: la flecha va hacia donde sopla el viento (la deriva); el texto dice de dónde viene. */
+@Composable
+private fun WindArrow(fromDeg: Int?, noWind: Boolean) {
+    val pal = LocalPal.current
+    val tm = rememberTextMeasurer()
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Canvas(Modifier.size(46.dp)) {
+            val c = center; val r = size.minDimension / 2 - 1.dp.toPx()
+            drawCircle(pal.mute, r, c, style = Stroke(1.5.dp.toPx()))
+            val n = tm.measure("N", TextStyle(color = pal.mute, fontSize = 9.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold))
+            drawText(n, topLeft = Offset(c.x - n.size.width / 2, 1.dp.toPx()))
+            if (fromDeg != null) rotate(WindDirection.downwind(fromDeg).toFloat(), c) {
+                val p = Path().apply {
+                    moveTo(c.x, c.y - r * .78f); lineTo(c.x + r * .46f, c.y + r * .6f)
+                    lineTo(c.x, c.y + r * .3f); lineTo(c.x - r * .46f, c.y + r * .6f); close()
+                }
+                drawPath(p, pal.ink)
             }
         }
+        Text(if (fromDeg != null) "del ${WindDirection.point(fromDeg)} $fromDeg°" else if (noWind) "calmo" else "--",
+            color = pal.ink, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
     }
 }
 
@@ -493,12 +543,16 @@ private fun SettingsTab(vm: TowerViewModel) {
         val t = vm.thresholds
         Num("Inversión desde (°C)", t.gStop) { vm.updateThresholds(t.copy(gStop = it)) }
         Num("Sostenida durante (min)", t.persistSec / 60.0) { vm.updateThresholds(t.copy(persistSec = (it * 60).toInt())) }
-        Num("Viento calmo bajo (km/h)", t.wCalm) { vm.updateThresholds(t.copy(wCalm = it)) }
-        Num("Frenar con viento desde (km/h)", t.wMax) { vm.updateThresholds(t.copy(wMax = it)) }
+        Num("Frenar con viento menor a (km/h)", t.wCalm) { vm.updateThresholds(t.copy(wCalm = it)) }
+        Num("Frenar con viento mayor a (km/h)", t.wMax) { vm.updateThresholds(t.copy(wMax = it)) }
         Num("Frenar con Delta T mayor a", t.dtMax) { vm.updateThresholds(t.copy(dtMax = it)) }
         Num("Salida del sol (hora)", t.sunriseMin / 60.0) { vm.updateThresholds(t.copy(sunriseMin = (it * 60).toInt())) }
         Num("Puesta del sol (hora)", t.sunsetMin / 60.0) { vm.updateThresholds(t.copy(sunsetMin = (it * 60).toInt())) }
         Text("Las horas van en decimal: 20,17 es 20:10. Son valores de partida, a ajustar a campo.", color = pal.mute, fontSize = 13.sp)
+    }
+    Panel("INGEDRONES METEO") {
+        Logo(Modifier.height(80.dp))
+        Text("Versión ${BuildConfig.VERSION_NAME}", color = pal.mute, fontSize = 14.sp)
     }
     Panel("Recordatorio para el piloto") {
         Text("Verificá ráfagas, dirección del viento, zonas sensibles y la normativa local. Un semáforo verde no autoriza por sí solo una aplicación.",
