@@ -464,7 +464,7 @@ private fun DevicesTab(vm: TowerViewModel) {
             title = { Text("Sensor a %.1f m".format(vm.heights[idx])) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (list.isEmpty()) Text("No se ven sensores BTHome. Revisá que tengan el firmware pvvx con formato BTHome.")
+                    if (list.isEmpty()) Text("No se ve ningún sensor. Revisá que tengan pilas y estén cerca, y esperá unos segundos.")
                     Text("Consejo: calentá un sensor con la mano y fijate cuál sube.", fontSize = 13.sp)
                     list.forEach { s ->
                         Text("${s.name ?: s.mac} · ${f2(s.tempC)} °C · ${s.rssi} dBm",

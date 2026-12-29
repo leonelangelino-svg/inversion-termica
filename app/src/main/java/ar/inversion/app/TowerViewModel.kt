@@ -178,7 +178,7 @@ class TowerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private val scanner = SensorScanner(app,
-        onBtHome = { mac, name, rssi, r -> onReading(mac, name, rssi, r) },
+        onSensor = { mac, name, rssi, r -> onReading(mac, name, rssi, r) },
         onKestrel = { d, name, rssi ->
             if (kestrels[d.address] == null) diag.add("Se ve una Kestrel: ${name ?: "sin nombre"} ($rssi dBm)")
             seenMacs.add(d.address)
@@ -232,11 +232,14 @@ class TowerViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun onReading(mac: String, name: String?, rssi: Int, r: BtHomeReading) {
         val prev = sensors[mac]
+        if (prev == null) diag.add("Se ve un sensor de torre: ${name ?: "sin nombre"} ($rssi dBm)")
         sensors[mac] = SeenSensor(mac, name ?: prev?.name, r.temperatureC ?: prev?.tempC, r.humidityPct ?: prev?.humidity,
             r.batteryPct ?: prev?.battery, rssi, System.currentTimeMillis(), r.packetId)
         val idx = assigned.indexOf(mac)
         val c = cal
-        if (c != null && idx >= 0 && r.temperatureC != null && lastPid[mac] != r.packetId) c.add(idx, r.temperatureC!!)
+        if (c != null && idx >= 0 && r.temperatureC != null &&
+            // Los SwitchBot no numeran los paquetes: se promedian todos.
+            (r.packetId == null || lastPid[mac] != r.packetId)) c.add(idx, r.temperatureC!!)
         lastPid[mac] = r.packetId
     }
 
@@ -264,6 +267,7 @@ class TowerViewModel(app: Application) : AndroidViewModel(app) {
         "Aviso: ${scanError ?: "ninguno"}",
         "Kestrel elegida: ${if (kestrelMac == null) "no" else "sí"}, PIN cargado: ${if (prefs.kestrelPin.length == 4) "sí" else "no"}",
         "Kestrel a la vista: ${kestrels.size}, equipos Bluetooth en total: ${seenMacs.size + sensors.size}",
+        "Sensores de torre a la vista: ${sensors.size}, asignados: ${assigned.count { it != null }}",
         "Modo demo: ${if (demo == null) "apagado" else "prendido"}"))
 
     fun setKestrelPin(pin: String) { prefs.kestrelPin = pin; kestrelMac?.let { kestrelClient.disconnect(); kestrelClient.connect(it) } }

@@ -6,7 +6,8 @@ App Android que detecta inversión térmica a campo para frenar aplicaciones con
 
 ## Qué lee
 
-- **3 Xiaomi LYWSD03MMC** con firmware [pvvx](https://github.com/pvvx/ATC_MiThermometer) en formato BTHome v2 sin cifrar, a 0,5, 2,5 y 5 m. Se escuchan por escaneo BLE pasivo, sin conexión.
+- **3 SwitchBot Indoor/Outdoor (W3400010)**, a 0,5, 2,5 y 5 m. Se escuchan por escaneo BLE, sin conexión, sin Hub y sin cambiarles el firmware. Resolución: 0,1 °C.
+- También **Xiaomi LYWSD03MMC** con firmware [pvvx](https://github.com/pvvx/ATC_MiThermometer) en formato BTHome v2 sin cifrar.
 - **Kestrel 5500** por LiNK: viento, temperatura, humedad y Delta T. Si la Kestrel tiene modo privado, la app se autentica con su PIN (comando 130); si estaba vinculada a otro teléfono, la libera y la vincula a este. En **Equipos > Diagnóstico de conexión** se ve en qué paso falla y se puede enviar.
 
 ## Semáforo
@@ -30,7 +31,7 @@ Los trabajos quedan en la memoria interna del teléfono (`files/trabajos/*.json`
 
 ## Estructura
 
-- `core/`: lógica sin Android, con pruebas (BTHome, HDLC/LiNK, mediciones de la Kestrel, reglas, calibración, Delta T).
+- `core/`: lógica sin Android, con pruebas (SwitchBot, BTHome, HDLC/LiNK, mediciones de la Kestrel, reglas, calibración, Delta T).
 - `app/`: app Android (Jetpack Compose).
 
 ## Compilar
