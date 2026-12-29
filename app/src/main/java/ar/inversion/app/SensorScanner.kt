@@ -16,16 +16,17 @@ import androidx.core.location.LocationManagerCompat
 import ar.inversion.core.BtHome
 import ar.inversion.core.BtHomeReading
 import ar.inversion.core.Kestrel
+import ar.inversion.core.SwitchBot
 import java.util.UUID
 
 /**
- * Escaneo BLE: escucha los anuncios BTHome de los Xiaomi (firmware pvvx)
- * y detecta Kestrel cercanas. No se conecta a los Xiaomi.
+ * Escaneo BLE: escucha los anuncios de los SwitchBot W3400010 y de los sensores BTHome
+ * (Xiaomi con firmware pvvx), y detecta Kestrel cercanas. No se conecta a los sensores.
  */
 @SuppressLint("MissingPermission")
 class SensorScanner(
     private val ctx: Context,
-    private val onBtHome: (mac: String, name: String?, rssi: Int, r: BtHomeReading) -> Unit,
+    private val onSensor: (mac: String, name: String?, rssi: Int, r: BtHomeReading) -> Unit,
     private val onKestrel: (device: BluetoothDevice, name: String?, rssi: Int) -> Unit,
     private val onOther: (device: BluetoothDevice, name: String?, rssi: Int) -> Unit,
     private val onError: (String) -> Unit,
@@ -34,6 +35,8 @@ class SensorScanner(
     private val adapter = (ctx.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
     private val handler = Handler(Looper.getMainLooper())
     private val bthUuid = ParcelUuid(UUID.fromString(BtHome.SERVICE_UUID))
+    private val switchBotUuid = ParcelUuid(UUID.fromString(SwitchBot.SERVICE_UUID))
+    private val switchBots = HashSet<String>()
     private val kestrelUuid = ParcelUuid(UUID.fromString(Kestrel.SERVICE))
     private var running = false
 
@@ -50,7 +53,16 @@ class SensorScanner(
         val rec = r.scanRecord ?: return
         val name = rec.deviceName
         rec.getServiceData(bthUuid)?.let { data ->
-            BtHome.parse(data)?.let { onBtHome(r.device.address, name, r.rssi, it) }
+            BtHome.parse(data)?.let { onSensor(r.device.address, name, r.rssi, it) }
+            return
+        }
+        val sbService = rec.getServiceData(switchBotUuid)
+        // El modelo viene en la respuesta de escaneo, que a veces se pierde: se recuerda por MAC.
+        if (SwitchBot.isOutdoorMeter(sbService)) switchBots.add(r.device.address)
+        if (r.device.address in switchBots) {
+            SwitchBot.parse(rec.getManufacturerSpecificData(SwitchBot.COMPANY_ID), sbService)
+                // Todos anuncian el mismo nombre: se distinguen por el final de la MAC.
+                ?.let { onSensor(r.device.address, "SwitchBot ${r.device.address.takeLast(5)}", r.rssi, it) }
             return
         }
         val isKestrel = Kestrel.looksLike(name,
